@@ -1,0 +1,30 @@
+﻿# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.so
+.pytest_cache/
+
+# Virtual environments
+.venv/
+.deps/
+
+# Build artifacts
+build/
+dist/
+*.egg-info/
+
+# Local temp/runtime artifacts
+.tmp/
+.test_runtime/
+piptmp*/
+build_tmp*/
+pytest_tmp/
+pytest-cache-files-*/
+
+# IDE/OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
