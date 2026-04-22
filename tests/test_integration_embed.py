@@ -8,13 +8,13 @@ from ce_img_ll.constants import NS_MAIN, NS_REL_PKG, qn
 from ce_img_ll.xml_parts import parse_xml_bytes
 
 
-def test_insert_image_single_mapping(minimal_xlsx: Path, tiny_png: Path, run_dir: Path) -> None:
+def test_insert_image_single_mapping_by_row_col(minimal_xlsx: Path, tiny_png: Path, run_dir: Path) -> None:
     output = run_dir / "output.xlsx"
     insert_image(
-        source_xlsx=minimal_xlsx,
-        output_xlsx=output,
+        source_xlsx=str(minimal_xlsx),
+        output_xlsx=str(output),
         sheet_name="Sheet1",
-        cell_image_map={"C3": tiny_png},
+        position_image_map=[{"row": 3, "col": 3, "img_path": str(tiny_png)}],
     )
 
     with zipfile.ZipFile(output, "r") as zf:
@@ -35,16 +35,19 @@ def test_insert_image_single_mapping(minimal_xlsx: Path, tiny_png: Path, run_dir
         )
 
 
-def test_insert_image_batch(minimal_xlsx: Path, tiny_png: Path, run_dir: Path) -> None:
+def test_insert_image_batch_by_row_col(minimal_xlsx: Path, tiny_png: Path, run_dir: Path) -> None:
     output = run_dir / "batch.xlsx"
     second = run_dir / "second.png"
     second.write_bytes(tiny_png.read_bytes())
 
     insert_image(
-        source_xlsx=minimal_xlsx,
-        output_xlsx=output,
+        source_xlsx=str(minimal_xlsx),
+        output_xlsx=str(output),
         sheet_name="Sheet1",
-        cell_image_map={"A1": tiny_png, "B2": second},
+        position_image_map=[
+            {"row": 1, "col": 1, "img_path": str(tiny_png)},
+            {"row": 2, "col": 2, "img_path": str(second)},
+        ],
     )
 
     with zipfile.ZipFile(output, "r") as zf:

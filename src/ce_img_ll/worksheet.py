@@ -6,6 +6,8 @@ from xml.etree import ElementTree as ET
 from .constants import NS_MAIN, qn
 from .errors import InvalidCellReferenceError
 
+_MAX_COL = 16384
+_MAX_ROW = 1048576
 _CELL_REF_RE = re.compile(r"^([A-Z]{1,3})([1-9][0-9]*)$")
 
 
@@ -15,8 +17,10 @@ def parse_cell_ref(cell_ref: str) -> tuple[str, int]:
     if not match:
         raise InvalidCellReferenceError(f"Invalid cell reference: {cell_ref}")
     col, row = match.group(1), int(match.group(2))
-    if col_to_index(col) > 16384:
+    if col_to_index(col) > _MAX_COL:
         raise InvalidCellReferenceError(f"Column out of range: {col}")
+    if row > _MAX_ROW:
+        raise InvalidCellReferenceError(f"Row out of range: {row}")
     return col, row
 
 
@@ -25,6 +29,24 @@ def col_to_index(col: str) -> int:
     for ch in col:
         value = value * 26 + (ord(ch) - ord("A") + 1)
     return value
+
+
+def index_to_col(index: int) -> str:
+    if index < 1 or index > _MAX_COL:
+        raise InvalidCellReferenceError(f"Column out of range: {index}")
+    out: list[str] = []
+    value = index
+    while value > 0:
+        value, remainder = divmod(value - 1, 26)
+        out.append(chr(ord("A") + remainder))
+    return "".join(reversed(out))
+
+
+def row_col_to_cell_ref(row: int, col: int) -> str:
+    if row < 1 or row > _MAX_ROW:
+        raise InvalidCellReferenceError(f"Row out of range: {row}")
+    col_text = index_to_col(col)
+    return f"{col_text}{row}"
 
 
 def ensure_sheet_data(sheet_root: ET.Element) -> ET.Element:

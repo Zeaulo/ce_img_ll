@@ -2,11 +2,12 @@
 
 import posixpath
 from pathlib import Path
+from typing import Any
 
 from .constants import NS_MAIN, NS_REL_DOC, NS_REL_PKG, WORKBOOK_PART, WORKBOOK_RELS_PART, qn
-from .errors import InvalidWorkbookError, SheetNotFoundError
+from .errors import InvalidCellReferenceError, InvalidWorkbookError, SheetNotFoundError
 from .package import OoxmlPackage
-from .worksheet import parse_cell_ref, set_dispimg_formula
+from .worksheet import row_col_to_cell_ref, set_dispimg_formula
 from .xml_parts import (
     append_cellimage_with_media,
     ensure_cellimages_parts,
@@ -58,28 +59,71 @@ def _sheet_part_from_name(entries: dict[str, bytes], sheet_name: str) -> str:
     raise SheetNotFoundError(f"Sheet not found: {sheet_name}")
 
 
-def insert_image(
-    source_xlsx: Path,
-    output_xlsx: Path,
-    sheet_name: str,
-    cell_image_map: dict[str, Path],
-) -> None:
-    if not source_xlsx.exists():
-        raise FileNotFoundError(f"Source xlsx not found: {source_xlsx}")
+def _as_positive_int(raw: Any, key: str) -> int:
+    if isinstance(raw, bool):
+        raise InvalidCellReferenceError(f"{key} must be an integer >= 1")
+    try:
+        value = int(raw)
+    except (TypeError, ValueError) as exc:
+        raise InvalidCellReferenceError(f"{key} must be an integer >= 1") from exc
+    if value < 1:
+        raise InvalidCellReferenceError(f"{key} must be an integer >= 1")
+    return value
 
-    if not cell_image_map:
-        output_xlsx.parent.mkdir(parents=True, exist_ok=True)
-        output_xlsx.write_bytes(source_xlsx.read_bytes())
+
+def _normalize_position_image_map(position_image_map: list[dict[str, Any]]) -> dict[str, Path]:
+    normalized: dict[str, Path] = {}
+
+    for idx, item in enumerate(position_image_map):
+        if not isinstance(item, dict):
+            raise InvalidCellReferenceError(f"position_image_map[{idx}] must be a dict")
+
+        if "row" not in item or "col" not in item or "img_path" not in item:
+            raise InvalidCellReferenceError(
+                f"position_image_map[{idx}] must include row, col, img_path"
+            )
+
+        row = _as_positive_int(item.get("row"), "row")
+        col = _as_positive_int(item.get("col"), "col")
+        img_path = Path(str(item.get("img_path")))
+        if not img_path.exists():
+            raise FileNotFoundError(f"Image not found for row={row}, col={col}: {img_path}")
+
+        cell_ref = row_col_to_cell_ref(row=row, col=col)
+        normalized[cell_ref] = img_path
+
+    return normalized
+
+
+def insert_image(
+    source_xlsx: str | Path,
+    output_xlsx: str | Path,
+    sheet_name: str,
+    position_image_map: list[dict[str, Any]],
+) -> None:
+    """
+    Insert WPS in-cell images into an XLSX worksheet.
+
+    Parameters:
+    - source_xlsx/output_xlsx: file paths (str or Path)
+    - sheet_name: target worksheet name
+    - position_image_map: list like
+      [{"row": 1, "col": 2, "img_path": "a.png"}, ...]
+    """
+    source_path = Path(source_xlsx)
+    output_path = Path(output_xlsx)
+
+    if not source_path.exists():
+        raise FileNotFoundError(f"Source xlsx not found: {source_path}")
+
+    normalized_map = _normalize_position_image_map(position_image_map)
+
+    if not normalized_map:
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_path.write_bytes(source_path.read_bytes())
         return
 
-    normalized_map: dict[str, Path] = {}
-    for cell_ref, image in cell_image_map.items():
-        parse_cell_ref(cell_ref)
-        if not image.exists():
-            raise FileNotFoundError(f"Image not found for {cell_ref}: {image}")
-        normalized_map[cell_ref.strip().upper()] = image
-
-    pkg = OoxmlPackage.from_xlsx(source_xlsx)
+    pkg = OoxmlPackage.from_xlsx(source_path)
     entries = pkg.entries
 
     sheet_part = _sheet_part_from_name(entries, sheet_name)
@@ -98,4 +142,4 @@ def insert_image(
         set_dispimg_formula(sheet_root, cell_ref, image_id)
 
     entries[sheet_part] = xml_to_bytes(sheet_tree)
-    pkg.write_xlsx(output_xlsx)
+    pkg.write_xlsx(output_path)

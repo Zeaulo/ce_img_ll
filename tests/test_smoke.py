@@ -4,5 +4,5 @@ from ce_img_ll import __version__, insert_image
 
 
 def test_smoke_imports() -> None:
-    assert __version__ == "0.2.0"
+    assert __version__ == "0.4.0"
     assert callable(insert_image)
